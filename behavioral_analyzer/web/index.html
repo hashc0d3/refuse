@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Поведенческий анализатор</title>
+  <style>
+    :root {
+      --bg: #12110e;
+      --card: #1c1a15;
+      --line: #3a3428;
+      --text: #f4efe4;
+      --muted: #b3a790;
+      --critical: #ff5d3a;
+      --high: #f08a3c;
+      --medium: #e2b340;
+      --low: #7fbfa0;
+      --ok: #d7c7a2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.45 "Segoe UI", sans-serif;
+    }
+    header {
+      padding: 22px 28px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: 0.01em; }
+    .sub { color: var(--muted); margin-top: 6px; }
+    main { padding: 18px 28px 40px; display: grid; gap: 16px; }
+    .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .card, .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    .card { padding: 14px 16px; }
+    .card span { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+    .card strong { font-size: 28px; }
+    .panel { padding: 14px 16px 18px; }
+    h2 { margin: 0 0 12px; font-size: 16px; }
+    .bars { display: grid; gap: 8px; }
+    .bar-row { display: grid; grid-template-columns: 220px 1fr 32px; gap: 8px; align-items: center; }
+    .track { height: 10px; background: #2a261e; border-radius: 99px; overflow: hidden; }
+    .fill { height: 100%; background: var(--high); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .sev { font-weight: 700; }
+    .critical { color: var(--critical); }
+    .high { color: var(--high); }
+    .medium { color: var(--medium); }
+    .low { color: var(--low); }
+    input {
+      width: 280px;
+      background: #0e0d0b;
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .toolbar { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; color: var(--ok); }
+    @media (max-width: 900px) {
+      .cards { grid-template-columns: 1fr 1fr; }
+      .bar-row { grid-template-columns: 1fr; }
+      main, header { padding-left: 14px; padding-right: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Поведенческий анализатор</h1>
+    <div class="sub" id="meta">Ожидание первого среза…</div>
+  </header>
+  <main>
+    <section class="cards">
+      <div class="card"><span>Тревоги</span><strong id="total">0</strong></div>
+      <div class="card"><span>Критические</span><strong id="critical">0</strong></div>
+      <div class="card"><span>Процессы в срезе</span><strong id="procs">0</strong></div>
+      <div class="card"><span>Срезы</span><strong id="ticks">0</strong></div>
+    </section>
+    <section class="panel">
+      <h2>Правила</h2>
+      <div class="bars" id="bars"></div>
+    </section>
+    <section class="panel">
+      <h2>Журнал</h2>
+      <div id="alerts"></div>
+    </section>
+    <section class="panel">
+      <div class="toolbar">
+        <h2>Процессы</h2>
+        <input id="filter" placeholder="Фильтр по имени, pid или пути">
+      </div>
+      <table>
+        <thead>
+          <tr><th>PID</th><th>Имя</th><th>Цепочка</th><th>Файлы</th><th>Сеть</th><th>Ввод</th><th>Пометки</th></tr>
+        </thead>
+        <tbody id="processes"></tbody>
+      </table>
+    </section>
+  </main>
+  <script>
+    const severityRank = { critical: 0, high: 1, medium: 2, low: 3 };
+    let last = { processes: [], alerts: [] };
+
+    function text(id, value) {
+      document.getElementById(id).textContent = value;
+    }
+
+    function addCell(row, value) {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.appendChild(cell);
+      return cell;
+    }
+
+    function drawBars(stats) {
+      const root = document.getElementById("bars");
+      root.replaceChildren();
+      const entries = Object.entries(stats.by_rule || {});
+      const max = Math.max(1, ...entries.map((item) => item[1]));
+      if (!entries.length) {
+        const empty = document.createElement("div");
+        empty.textContent = "Пока пусто.";
+        root.appendChild(empty);
+        return;
+      }
+      entries.sort((a, b) => b[1] - a[1]).forEach(([rule, count]) => {
+        const row = document.createElement("div");
+        row.className = "bar-row";
+        const name = document.createElement("div");
+        name.textContent = rule;
+        const track = document.createElement("div");
+        track.className = "track";
+        const fill = document.createElement("div");
+        fill.className = "fill";
+        fill.style.width = `${(count / max) * 100}%`;
+        track.appendChild(fill);
+        const num = document.createElement("div");
+        num.textContent = String(count);
+        row.append(name, track, num);
+        root.appendChild(row);
+      });
+    }
+
+    function drawAlerts(alerts) {
+      const root = document.getElementById("alerts");
+      root.replaceChildren();
+      if (!alerts.length) {
+        root.textContent = "Тревог нет.";
+        return;
+      }
+      const table = document.createElement("table");
+      const head = document.createElement("thead");
+      head.innerHTML = "<tr><th>Время</th><th>Уровень</th><th>Правило</th><th>Процесс</th><th>Что произошло</th></tr>";
+      const body = document.createElement("tbody");
+      alerts.slice(0, 40).forEach((alert) => {
+        const row = document.createElement("tr");
+        addCell(row, alert.timestamp);
+        const sev = addCell(row, alert.severity);
+        sev.className = `sev ${alert.severity}`;
+        addCell(row, alert.rule_id);
+        addCell(row, `${alert.process_name} (${alert.pid})`);
+        addCell(row, alert.message);
+        body.appendChild(row);
+      });
+      table.append(head, body);
+      root.appendChild(table);
+    }
+
+    function drawProcesses() {
+      const query = document.getElementById("filter").value.trim().toLowerCase();
+      const body = document.getElementById("processes");
+      body.replaceChildren();
+      last.processes.filter((proc) => {
+        const blob = `${proc.pid} ${proc.name} ${proc.chain} ${(proc.flagged_paths || []).join(" ")} ${(proc.remotes || []).join(" ")}`.toLowerCase();
+        return !query || blob.includes(query);
+      }).forEach((proc) => {
+        const row = document.createElement("tr");
+        addCell(row, String(proc.pid));
+        addCell(row, proc.name || "");
+        addCell(row, proc.chain || "");
+        addCell(row, String(proc.n_open_files ?? 0));
+        addCell(row, (proc.remotes || []).join(", "));
+        addCell(row, proc.reads_input ? "да" : "");
+        const marks = addCell(row, (proc.flagged_paths || []).join(", "));
+        marks.querySelectorAll("code");
+        body.appendChild(row);
+      });
+    }
+
+    async function refresh() {
+      const response = await fetch("/api/state");
+      const data = await response.json();
+      last = data;
+      const stats = data.stats || { total: 0, by_severity: {}, by_rule: {} };
+      text("total", stats.total ?? 0);
+      text("critical", (stats.by_severity || {}).critical || 0);
+      text("procs", (data.processes || []).length);
+      text("ticks", data.ticks ?? 0);
+      text("meta", `Старт: ${data.started_at}. Обновление раз в секунду.`);
+      drawBars(stats);
+      drawAlerts(data.alerts || []);
+      drawProcesses();
+    }
+
+    document.getElementById("filter").addEventListener("input", drawProcesses);
+    refresh();
+    setInterval(refresh, 1000);
+  </script>
+</body>
+</html>

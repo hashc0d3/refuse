@@ -1,0 +1,10 @@
+[project]
+name = "behavioral-analyzer"
+version = "1.0.0"
+description = "Поведенческий анализатор процессов для обнаружения кейлоггеров и утечек данных"
+requires-python = ">=3.10"
+readme = "README.md"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

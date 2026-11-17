@@ -1,0 +1,21 @@
+# Правила auditd для модуля сбора.
+# Установка:
+#   sudo cp deploy/audit.rules /etc/audit/rules.d/behavioral-analyzer.rules
+#   sudo augenrules --load
+#
+# Наблюдаем запуск из временных каталогов, чтение /dev/input и исходящие connect.
+# Сплошной аудит openat по всему /home не включён: он переполняет журнал.
+# Открытые файлы процессов читает psutil и /proc/<pid>/fd.
+
+-a always,exit -F arch=b64 -S execve -F dir=/tmp -k bha_exec
+-a always,exit -F arch=b32 -S execve -F dir=/tmp -k bha_exec
+-a always,exit -F arch=b64 -S execve -F dir=/var/tmp -k bha_exec
+-a always,exit -F arch=b32 -S execve -F dir=/var/tmp -k bha_exec
+-a always,exit -F arch=b64 -S execve -F dir=/dev/shm -k bha_exec
+-a always,exit -F arch=b32 -S execve -F dir=/dev/shm -k bha_exec
+
+-a always,exit -F arch=b64 -S openat -F dir=/dev/input -k bha_input
+-a always,exit -F arch=b32 -S openat -F dir=/dev/input -k bha_input
+
+-a always,exit -F arch=b64 -S connect -F success=1 -k bha_connect
+-a always,exit -F arch=b32 -S connect -F success=1 -k bha_connect

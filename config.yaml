@@ -1,0 +1,87 @@
+# Поведенческий анализатор. Пути ниже — для Linux.
+# Каталог временных файлов текущей ОС добавляется автоматически.
+
+interval_seconds: 2
+web_host: 127.0.0.1
+web_port: 8080
+log_dir: logs
+model_path: data/iforest.joblib
+
+staging_prefixes:
+  - /tmp
+  - /var/tmp
+  - /dev/shm
+  - /run/shm
+
+# Чтение /dev/input этими именами считается штатной работой графической оболочки.
+input_allowlist:
+  - Xorg
+  - X
+  - Xwayland
+  - libinput
+  - systemd-logind
+  - gnome-shell
+  - mutter
+  - kwin_wayland
+  - kwin_x11
+  - sway
+  - hyprland
+  - labwc
+  - weston
+
+# «Тихие» программы: сетевое соединение для них само по себе подозрительно.
+quiet_processes:
+  - nano
+  - vim
+  - vi
+  - nvim
+  - gvim
+  - gedit
+  - kate
+  - mousepad
+  - leafpad
+  - pluma
+  - xed
+
+# Много соединений у этих имён — норма. Сочетание с чувствительными файлами — нет.
+network_allowlist:
+  - firefox
+  - firefox-bin
+  - chrome
+  - chromium
+  - chromium-browser
+  - google-chrome
+  - google-chrome-stable
+  - msedge
+  - brave
+  - systemd-resolved
+  - NetworkManager
+
+sensitive_markers:
+  - /.ssh/
+  - /.gnupg/
+  - secret_marker
+  - /id_rsa
+  - /id_dsa
+  - /id_ed25519
+  - .kdbx
+
+auditd_log: /var/log/audit/audit.log
+bpftrace_path: bpftrace
+bpftrace_script: deploy/probes.bt
+
+ml:
+  contamination: 0.02
+  n_estimators: 120
+  random_state: 42
+  retrain_every: 60
+  max_benign: 1500
+  score_cutoff: -0.05
+
+respond:
+  notify: true
+  suspend: false
+  block_ip: false
+
+dedupe_seconds: 60
+file_memory_seconds: 120
